@@ -151,7 +151,11 @@ export const getAllStudents = async (req, res) => {
 
     // Status filter
     if (status) {
-      query.status = status;
+      if (status === "refunded") {
+        query.status = { $in: ["refunded", "refundedWithoutPrint", "refundedWithPrint"] };
+      } else {
+        query.status = status;
+      }
       // Filter out incomplete drafts (missing projectId) when querying new students
       if (status === "new") {
         query.projectId = { $exists: true, $ne: null };
@@ -294,14 +298,22 @@ export const updateStudent = async (req, res) => {
 export const updateStudentStatus = async (req, res) => {
   try {
     const { id } = req.params;
-    const { status, isRefunded, paymentDetails } = req.body;
+    const { status, isRefunded, paymentDetails, refundDetails } = req.body;
 
-    if (
-      !status ||
-      !["new", "accept", "reject", "requestForPrint", "isSendToPrint", "printed", "isSendToStudent"].includes(
-        status
-      )
-    ) {
+    const allowedStatuses = [
+      "new",
+      "accept",
+      "reject",
+      "requestForPrint",
+      "isSendToPrint",
+      "printed",
+      "isSendToStudent",
+      "refunded",
+      "refundedWithoutPrint",
+      "refundedWithPrint"
+    ];
+
+    if (!status || !allowedStatuses.includes(status)) {
       return res.status(400).json({
         success: false,
         message: "Invalid status value",
@@ -314,6 +326,10 @@ export const updateStudentStatus = async (req, res) => {
     }
     if (paymentDetails !== undefined) {
       updateFields.paymentDetails = paymentDetails;
+    }
+    if (refundDetails !== undefined) {
+      updateFields.refundDetails = refundDetails;
+      updateFields.isRefunded = true;
     }
 
     let student = null;
@@ -455,6 +471,8 @@ export const getDashboardCounts = async (req, res) => {
       "printed",
       "isSendToStudent",
       "reject",
+      "refundedWithoutPrint",
+      "refundedWithPrint",
     ];
 
     const counts = {};
@@ -467,6 +485,8 @@ export const getDashboardCounts = async (req, res) => {
       const count = await StudentForm.countDocuments(query);
       counts[status] = count;
     }
+
+    counts.refunded = (counts.refundedWithoutPrint || 0) + (counts.refundedWithPrint || 0);
 
     res.status(200).json({
       success: true,

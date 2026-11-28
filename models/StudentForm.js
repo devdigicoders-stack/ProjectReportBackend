@@ -44,8 +44,31 @@ const StudentFormSchema = new mongoose.Schema(
     isRefunded: { type: Boolean, default: false },
     status: { 
       type: String, 
-      enum: ["draft", "new", "accept", "reject", "requestForPrint", "isSendToPrint", "printed", "isSendToStudent"], 
+      enum: [
+        "draft", 
+        "new", 
+        "accept", 
+        "reject", 
+        "requestForPrint", 
+        "isSendToPrint", 
+        "printed", 
+        "isSendToStudent",
+        "refunded",
+        "refundedWithoutPrint",
+        "refundedWithPrint"
+      ], 
       default: "draft" 
+    },
+    refundDetails: {
+      refundType: { 
+        type: String, 
+        enum: ["without_print", "with_print", "refundedWithoutPrint", "refundedWithPrint"] 
+      },
+      refundBy: { type: String }, // kisne payment kiya
+      paymentMethod: { type: String }, // kiske through hua (UPI, Cash, Google Pay, PhonePe etc)
+      amount: { type: Number, default: 250 },
+      refundDate: { type: Date, default: Date.now },
+      remark: { type: String }
     },
     submittedAt: { type: Date },
     paymentDetails: {
