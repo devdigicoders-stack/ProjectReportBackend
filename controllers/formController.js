@@ -18,29 +18,73 @@ export const saveFormStep = async (req, res) => {
     // Step-specific data mapping
     switch (parseInt(step)) {
       case 1:
-        updateData = {
-          personalDetails: {
-            name: data.name,
-            email: data.email,
-            phone: data.phone,
-            enrollmentNumber: data.enrollmentNumber,
-            certificateNumber: data.certificateNumber,
-            certificateImage: data.certificateImage || null,
-          },
-        };
+        if (data.name) {
+          // Legacy 4-step support (full personal details)
+          updateData = {
+            personalDetails: {
+              name: data.name,
+              email: data.email,
+              phone: data.phone,
+              enrollmentNumber: data.enrollmentNumber,
+              certificateNumber: data.certificateNumber,
+              certificateImage: data.certificateImage || null,
+            },
+          };
+        } else {
+          // New 5-step flow: Step 1 is mobile verification
+          updateData = {
+            "personalDetails.phone": data.phone,
+          };
+        }
         break;
       case 2:
-        updateData = { collegeInfo: data };
+        if (data.name) {
+          // New 5-step flow: Step 2 is full personal details
+          updateData = {
+            personalDetails: {
+              name: data.name,
+              email: data.email,
+              phone: data.phone,
+              enrollmentNumber: data.enrollmentNumber,
+              certificateNumber: data.certificateNumber,
+              certificateImage: data.certificateImage || null,
+            },
+          };
+        } else {
+          // Legacy 4-step flow: Step 2 is collegeInfo
+          updateData = { collegeInfo: data };
+        }
         break;
       case 3:
-        updateData = { projectDetails: data };
+        if (data.collegeName || data.course || data.TeacherName) {
+          // New 5-step flow: Step 3 is collegeInfo
+          updateData = { collegeInfo: data };
+        } else {
+          // Legacy 4-step flow: Step 3 is projectDetails
+          updateData = { projectDetails: data };
+        }
         break;
       case 4:
-        // Generate unique projectId
-        const projectId = `DCT-${userId}`;
+        if (data.projectName || data.projectTitle || data.frontendTechnology || data.backendTechnology) {
+          // New 5-step flow: Step 4 is projectDetails
+          updateData = { projectDetails: data };
+        } else {
+          // Legacy 4-step flow: Step 4 is projectAssets + complete
+          const projectId = `DCT-${userId}`;
+          updateData = {
+            projectAssets: data,
+            projectId,
+            status: "new",
+            submittedAt: new Date(),
+          };
+        }
+        break;
+      case 5:
+        // New 5-step flow: Step 5 is projectAssets + complete
+        const projectId5 = `DCT-${userId}`;
         updateData = {
           projectAssets: data,
-          projectId,
+          projectId: projectId5,
           status: "new",
           submittedAt: new Date(),
         };
@@ -53,6 +97,32 @@ export const saveFormStep = async (req, res) => {
     }
 
     let form = await StudentForm.findOne({ userId });
+
+    const isFinalSubmit =
+      parseInt(step) === 5 ||
+      (parseInt(step) === 4 &&
+        !(
+          data.projectName ||
+          data.projectTitle ||
+          data.frontendTechnology ||
+          data.backendTechnology
+        ));
+
+    if (isFinalSubmit) {
+      if (!form) {
+        return res.status(400).json({
+          success: false,
+          message: "Form not started yet. Please start from step 1.",
+        });
+      }
+      if (!form.personalDetails?.name || !form.collegeInfo?.collegeName) {
+        return res.status(400).json({
+          success: false,
+          message:
+            "Please complete Personal Details and College Info before submitting.",
+        });
+      }
+    }
 
     if (!form && step === 1) {
       // Create new form draft
